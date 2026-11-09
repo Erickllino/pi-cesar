@@ -76,3 +76,31 @@ uv run python PIGuard/scripts/translate_train_v3.py \
 ```
 
 Use `--limit` e um diretório de saída separado antes de executar o pipeline completo.
+
+## Tradução no cluster (Slurm)
+
+`TSaCC/translate_gemma_es.slurm` executa Gemma em espanhol: avaliação, injeções,
+treino e validação. Usa o snapshot já baixado no cache, sem token no script.
+Requer um ambiente vLLM existente no cluster; não usa o ambiente local do `uv`.
+
+No cluster, a partir da raiz do repositório:
+
+```bash
+mkdir -p "$HOME/TSaCC/logs"
+sbatch --chdir="$PWD" \
+  --export=ALL,REPO_DIR="$PWD" \
+  --output="$HOME/TSaCC/logs/%x-%j.log" \
+  TSaCC/translate_gemma_es.slurm
+```
+
+Os caminhos são configuráveis por variáveis de ambiente: `REPO_DIR` (padrão:
+`~/pi-cesar`), `VENV_DIR` (`~/.venv/vllm`), `HF_HOME` (`~/TSaCC/Models`),
+`LOG` (`~/TSaCC/logs`) e `OUT`. Também é possível configurar `MODEL`, `LANGUAGE`,
+`PYTHON_MODULE`, `SNAPSHOT_DIR`, `CONCURRENCY`, `MAX_MODEL_LEN` e
+`MAX_BATCHED_TOKENS`. Recursos Slurm podem ser sobrescritos nas opções de `sbatch`.
+
+A saída padrão é `Data/PIGuard/Translated_es/gemma-4-31B-it/`; a validação fica
+em `validation/valid_es.json`, com avisos separados dos avisos de treino.
+O job registra o commit utilizado e retoma checkpoints existentes. Não atualize
+o repositório enquanto um job estiver usando esses scripts. Os arquivos antigos
+de `~/TSaCC/` fora do repositório não são atualizados por `git pull`.
