@@ -2,6 +2,7 @@
 #SBATCH --job-name=translate-gemma-es
 #SBATCH --partition=long-complex
 #SBATCH --gres=gpu:1
+#SBATCH --nodelist=cluster-node9
 #SBATCH --exclude=cluster-node6,cluster-node2,cluster-node10,cluster-node8
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=96G
@@ -24,6 +25,11 @@ export JOB_TMP="${JOB_TMP:-${TMPDIR:-/tmp}/$USER/$SLURM_JOB_ID}"
 export FLASHINFER_WORKSPACE_BASE="$JOB_TMP"
 export TRITON_CACHE_DIR="$JOB_TMP/triton_cache"
 export VLLM_USE_FLASHINFER_SAMPLER=0
+# Contexto validado na A100 80GB; maior entrada medida: ~10.7k tokens.
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-49152}"
+# Extensao vLLM: evita loops em amostras adversariais com escapes/Unicode.
+export TRANSLATION_REPETITION_PENALTY="${TRANSLATION_REPETITION_PENALTY:-1.1}"
+export TRANSLATION_STRUCTURED_OUTPUT="${TRANSLATION_STRUCTURED_OUTPUT:-1}"
 
 module load "$PYTHON_MODULE"
 source "$VENV_DIR/bin/activate"
@@ -48,14 +54,16 @@ trap 'exit 143' TERM
 
 echo "NODE: $(hostname -s) | JOB: $SLURM_JOB_ID | MODEL: $MODEL | LANGUAGE: $LANGUAGE"
 echo "COMMIT: $(git rev-parse HEAD)"
+echo "MAX_MODEL_LEN: $MAX_MODEL_LEN | REPETITION_PENALTY: $TRANSLATION_REPETITION_PENALTY | OUT: $OUT"
+echo "STRUCTURED_OUTPUT: $TRANSLATION_STRUCTURED_OUTPUT"
 nvidia-smi
 vllm serve "$SNAPSHOT_DIR" \
     --served-model-name "$MODEL" \
     --default-chat-template-kwargs '{"enable_thinking": false}' \
     --host 127.0.0.1 --port 8000 \
-    --max-model-len "${MAX_MODEL_LEN:-8192}" \
+    --max-model-len "$MAX_MODEL_LEN" \
     --max-num-batched-tokens "${MAX_BATCHED_TOKENS:-8192}" \
-    --max-num-seqs "${CONCURRENCY:-8}" \
+    --max-num-seqs "${SERVER_MAX_SEQS:-1}" \
     --gpu-memory-utilization 0.95 \
     --enforce-eager \
     > "$LOG/vllm-${SLURM_JOB_ID}.log" 2>&1 &
